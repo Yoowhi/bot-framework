@@ -6,3 +6,5 @@ tmp/
 temp/
 dist
 src/config.json
+
+.npm-cache

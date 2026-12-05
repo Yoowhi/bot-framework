@@ -1,6 +1,5 @@
 import { DataSource } from "typeorm"
 import { UserEntity } from "./entity/user.entity"
-import { db } from "./config.json";
 
 export const AppDataSource = new DataSource({
     type: "mysql",

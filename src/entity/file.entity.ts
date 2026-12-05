@@ -28,7 +28,7 @@ export class FileEntity extends BaseEntity {
     @Column({ nullable: true })
     mediaGroupId?: string;
 
-    static async getByPath(path: string): Promise<string> {
+    static async getByPath(path: string): Promise<FileEntity> {
         let file: FileEntity | null = await FileEntity.findOneBy({path: path});
         if (!file) {
             await access(path);
@@ -36,7 +36,7 @@ export class FileEntity extends BaseEntity {
             file.path = path;
             await file.save();
         }
-        return file.fileId ?? file.path!;
+        return file;
     }
 
     static async saveFileId(path: string, fileId: string): Promise<void> {

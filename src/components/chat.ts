@@ -1,8 +1,7 @@
-import { CallbackQuery, Message } from "node-telegram-bot-api";
+import { InputMessage, Callback } from "./message";
 import { State } from "./state";
 import { StartState } from "../states/start-state";
 import { INFO } from "./logger";
-import { answerCallbackQuery } from "./bot/bot";
 
 export class Chat {
     private dialogs: {[key: string]: State}; // userId: state
@@ -13,8 +12,8 @@ export class Chat {
         this.chatId = chatId;
     }
 
-    public async inputText(userId: string, message: Message): Promise<void> {
-        INFO("User sent message", {chatId: this.chatId, userId: message.from?.id, text: message.text});
+    public async inputText(userId: string, message: InputMessage): Promise<void> {
+        INFO("User sent message", {chatId: this.chatId, userId, text: message.text, media: message.media?.length});
         const dialog = this.getDialog(userId);
         this.dialogs[userId] = await dialog.text(message);
     }
@@ -24,11 +23,10 @@ export class Chat {
         this.dialogs[userId] = await dialog.enter(args);
     }
 
-    public async inputButton(userId: string, message: CallbackQuery): Promise<void> {
-        INFO("User pushed button", {chatId: this.chatId, text: message.data});
+    public async inputButton(userId: string, callback: Callback): Promise<void> {
+        INFO("User pushed button", {chatId: this.chatId, text: callback.data});
         const dialog = this.getDialog(userId);
-        this.dialogs[userId] = await dialog.button(message);
-        //await answerCallbackQuery(message.id);
+        this.dialogs[userId] = await dialog.button(callback);
     }
 
     private getDialog(userId: string, state?: typeof State) {

@@ -1,8 +1,7 @@
-import { CallbackQuery, Message } from "node-telegram-bot-api";
+import { InputMessage, Callback, ButtonRows } from "./message";
 import { State } from "./state";
 import { ERROR } from "./logger";
 import { DialogID } from "./bot/bot";
-import { ButtonRows } from "./bot/message-queue";
 
 export type Step<T> = {
     text: string,
@@ -15,7 +14,7 @@ export type Step<T> = {
 export abstract class FormState<T> extends State {
     protected abstract steps: Step<T>[];
     protected abstract outro(form: T): Promise<State>;
-    
+
     private form: Partial<T>;
     private currentStep: number;
 
@@ -38,7 +37,7 @@ export abstract class FormState<T> extends State {
         return this;
     }
 
-    public async text(message: Message): Promise<State> {
+    public async text(message: InputMessage): Promise<State> {
         if (this.steps[this.currentStep].type === "select") {
             return this;
         }
@@ -67,7 +66,7 @@ export abstract class FormState<T> extends State {
         return await this.continue();
     }
 
-    public async button(message: CallbackQuery): Promise<State> {
+    public async button(message: Callback): Promise<State> {
         if (this.steps[this.currentStep].type === "input") {
             return this;
         }

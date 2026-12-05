@@ -1,7 +1,7 @@
 import { State } from "../components/state";
 import { t } from "../components/text";
 import { INFO } from "../components/logger";
-import { CallbackQuery, Message } from "node-telegram-bot-api";
+import { InputMessage, Callback } from "../components/message";
 
 export class StartState extends State {
 
@@ -13,11 +13,11 @@ export class StartState extends State {
         return this;
     }
 
-    public async text(message: Message): Promise<State> {
+    public async text(message: InputMessage): Promise<State> {
         return await this.enter();
     }
 
-    public async button(message: CallbackQuery): Promise<State> {
+    public async button(message: Callback): Promise<State> {
         return await this.enter();
     }
 }

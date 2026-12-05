@@ -1,6 +1,5 @@
-import { CallbackQuery, Message } from "node-telegram-bot-api";
-import { MessageOptions, Reply, sendToChat } from "./bot/message-queue";
-import { WARN } from "./logger";
+import { InputMessage, OutputMessage, Callback } from "./message";
+import { sendToChat } from "./bot/message-queue";
 import { DialogID } from "./bot/bot";
 import { UserEntity } from "../entity/user.entity";
 import { ChatEntity } from "../entity/chat.entity";
@@ -35,7 +34,7 @@ export class State {
     protected next<T extends State>(stateClass: new (dialog: any, ...args: any[]) => T, ...args: any[]): T {
         return new stateClass(this.dialog, ...args);
     }
-    
+
 
     constructor(dialog: DialogID) {
         this.dialog = dialog;
@@ -46,11 +45,11 @@ export class State {
         return this;
     }
 
-    public async text(message: Message): Promise<State> {
+    public async text(message: InputMessage): Promise<State> {
         return this;
     }
 
-    public async button(message: CallbackQuery): Promise<State> {
+    public async button(message: Callback): Promise<State> {
         return this;
     }
 
@@ -58,7 +57,7 @@ export class State {
         return this;
     }
 
-    public async message(data: Reply | string, options?: MessageOptions): Promise<Message | undefined> {
-        return await sendToChat(this.dialog.chatId, data, options);
+    public async message(message: OutputMessage): Promise<void> {
+        await sendToChat(this.dialog.chatId, message);
     }
 }

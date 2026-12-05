@@ -1,99 +1,88 @@
-import TelegramBot, { ParseMode, SendMessageOptions, SendPhotoOptions } from "node-telegram-bot-api";
+import { readFileSync } from "fs";
+import { basename } from "path";
+import {
+    InputFile,
+    type InputMediaDocument,
+    type InputMediaPhoto,
+    type InputMediaVideo,
+    type SendMessageParams,
+    type SendDocumentParams,
+    type SendPhotoParams,
+    type SendVideoParams
+} from "node-telegram-bot-api";
 import { getBot } from "./bot";
 import { ERROR } from "../logger";
-import { FileEntity } from "../../entity/file.entity";
+import { OutputMessage, MediaFile, ParseMode } from "../message";
+import { FileType } from "../../entity/file.entity";
 
-export type MessageOptions = {
-    photoPath?: string,
-    markup?: ParseMode
-}
-
-export interface Button {
-    text: string,
-    callback_data: string
-}
-
-export interface URLButton {
-    text: string,
-    url: string
-}
-
-export interface Reply {
-    text?: string;
-    buttons?: ButtonRows
-}
-
-export type ButtonRow = Button[] | URLButton[];
-export type ButtonRows = ButtonRow[];
-
-const messageQueue: (() => void)[] = [];
-
-setInterval(async () => {
-    let count = 0;
-    while (messageQueue.length > 0 && count < 15) {
-        const action = messageQueue.shift()!;
-        count++;
-        action();
+async function resolveFile(file: MediaFile): Promise<InputFile | string> {
+    if (file.fileId) {
+        return file.fileId;
     }
-}, 500);
-
-export async function sendToChat(chatId: string, reply: Reply | string, options?: MessageOptions) {
-    const promise = new Promise<TelegramBot.Message | undefined>((resolve, reject) => {
-        messageQueue.push(() => {
-            const result = send(chatId, reply, options);
-            resolve(result);
-        });
-    })
-    return promise;
+    return new InputFile(readFileSync(file.path!), { filename: basename(file.path!) });
 }
 
-async function send(chatId: string, reply: Reply | string, options?: MessageOptions) {
+function toInputMedia(file: MediaFile, resolved: InputFile | string, caption: string | undefined, markup: ParseMode)
+    : InputMediaPhoto | InputMediaVideo | InputMediaDocument {
+    const base = { media: resolved, caption, parse_mode: markup };
+    switch (file.type) {
+        case FileType.PHOTO:
+            return { ...base, type: "photo" };
+        case FileType.VIDEO:
+            return { ...base, type: "video" };
+        default:
+            return { ...base, type: "document" };
+    }
+}
+
+export async function sendToChat(chatId: string, message: OutputMessage): Promise<void> {
     const bot = getBot();
-    let text: string;
-    let buttons: ButtonRows | undefined;
-    if (instanceOfReply(reply)) {
-        text = reply.text ?? "";
-        if (reply.buttons) {
-            buttons = reply.buttons;
-        }
-    } else {
-        text = reply
-    }
+    const { text, media, buttons, markup } = message;
+    const files = media ?? [];
     try {
-        if (options?.photoPath) {
-            const sendOptions: SendPhotoOptions = {
-                caption: text,
-                parse_mode: options.markup ?? "HTML",
-            }
-            if (buttons) {
-                sendOptions.reply_markup = {
-                    inline_keyboard: buttons
-                }
-            }
-            const file = await FileEntity.getByPath(options.photoPath);
-            const res = await bot.sendPhoto(chatId, file, sendOptions);
-            res.media_group_id
-            return await bot.sendPhoto(chatId, file, sendOptions);
-        } else { 
-            const sendOptions: SendMessageOptions = {
-                parse_mode: options?.markup ?? "HTML", 
-                disable_web_page_preview: true
+        if (files.length === 0) {
+            const params: SendMessageParams = {
+                chat_id: chatId,
+                text: text ?? "",
+                parse_mode: markup ?? "HTML",
+                link_preview_options: { is_disabled: true },
             };
             if (buttons) {
-                sendOptions.reply_markup = {
-                    inline_keyboard: buttons
+                params.reply_markup = { inline_keyboard: buttons };
+            }
+            await bot.api.sendMessage(params);
+        } else if (files.length === 1) {
+            const file = files[0];
+            const resolved = await resolveFile(file);
+            const shared: Pick<SendPhotoParams | SendVideoParams | SendDocumentParams, "caption" | "parse_mode" | "reply_markup"> = {
+                caption: text,
+                parse_mode: markup ?? "HTML",
+                reply_markup: buttons ? { inline_keyboard: buttons } : undefined,
+            };
+            switch (file.type) {
+                case FileType.VIDEO: {
+                    const params: SendVideoParams = { chat_id: chatId, video: resolved, ...shared };
+                    await bot.api.sendVideo(params);
+                    break;
+                }
+                case FileType.DOCUMENT: {
+                    const params: SendDocumentParams = { chat_id: chatId, document: resolved, ...shared };
+                    await bot.api.sendDocument(params);
+                    break;
+                }
+                default: {
+                    const params: SendPhotoParams = { chat_id: chatId, photo: resolved, ...shared };
+                    await bot.api.sendPhoto(params);
+                    break;
                 }
             }
-            return await bot.sendMessage(chatId, text, sendOptions);
+        } else {
+            const items = await Promise.all(files.map(async (file, i) =>
+                toInputMedia(file, await resolveFile(file), i === 0 ? text : undefined, markup ?? "HTML")
+            ));
+            await bot.api.sendMediaGroup({ chat_id: chatId, media: items });
         }
     } catch (error) {
-        ERROR("Message send error", {chatId, reply, error});
+        ERROR("Message send error", {chatId, message, error});
     }
-}
-
-function instanceOfReply(obj: any): obj is Reply {
-    if (typeof obj !== "object") {
-        return false;
-    }
-    return "text" in obj || "buttons" in obj;
 }
